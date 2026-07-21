@@ -5,14 +5,6 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>🎵 Music Downloader</title>
 
-    <script type="importmap">
-        {
-            "imports": {
-                "@checksanity/yamusic-sdk": "https://cdn.jsdelivr.net/npm/@checksanity/yamusic-sdk@0.0.7/dist/index.mjs"
-            }
-        }
-    </script>
-
     <style>
         * {
             margin: 0;
@@ -56,7 +48,6 @@
             color: #fff;
             font-size: 28px;
             font-weight: 700;
-            letter-spacing: -0.5px;
         }
 
         .header h1 span {
@@ -163,7 +154,6 @@
             font-size: 13px;
             font-weight: 600;
             margin-bottom: 6px;
-            letter-spacing: 0.3px;
         }
 
         .input-group input,
@@ -249,6 +239,7 @@
             border: 1px solid rgba(255, 255, 255, 0.06);
             min-height: 50px;
             display: none;
+            word-break: break-word;
         }
 
         .info-block.visible {
@@ -265,49 +256,6 @@
                 opacity: 1;
                 transform: translateY(0);
             }
-        }
-
-        .info-block .track-info {
-            display: flex;
-            align-items: center;
-            gap: 16px;
-        }
-
-        .info-block .track-info .cover {
-            width: 56px;
-            height: 56px;
-            border-radius: 12px;
-            background: linear-gradient(135deg, #667eea, #764ba2);
-            flex-shrink: 0;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-size: 24px;
-        }
-
-        .info-block .track-info .details {
-            flex: 1;
-        }
-
-        .info-block .track-info .details .title {
-            color: #fff;
-            font-weight: 600;
-            font-size: 16px;
-        }
-
-        .info-block .track-info .details .artist {
-            color: rgba(255, 255, 255, 0.5);
-            font-size: 14px;
-        }
-
-        .info-block .track-info .badge {
-            padding: 4px 12px;
-            border-radius: 20px;
-            font-size: 12px;
-            font-weight: 600;
-            background: rgba(102, 126, 234, 0.2);
-            color: #a78bfa;
-            border: 1px solid rgba(102, 126, 234, 0.2);
         }
 
         .info-block .error {
@@ -366,13 +314,23 @@
             color: rgba(255, 255, 255, 0.2);
         }
 
-        .footer a {
-            color: rgba(255, 255, 255, 0.2);
-            text-decoration: none;
+        .debug {
+            margin-top: 16px;
+            padding: 12px;
+            background: rgba(255, 0, 0, 0.1);
+            border-radius: 8px;
+            color: #f87171;
+            font-size: 12px;
+            font-family: monospace;
+            display: none;
+            max-height: 150px;
+            overflow: auto;
+            white-space: pre-wrap;
+            word-break: break-all;
         }
 
-        .footer a:hover {
-            color: rgba(255, 255, 255, 0.4);
+        .debug.visible {
+            display: block;
         }
 
         @media (max-width: 500px) {
@@ -434,15 +392,45 @@
 
         <button class="help-link" id="helpLink">❓ Как получить токен?</button>
 
+        <div class="debug" id="debugBlock"></div>
+
         <div class="footer">
             🎵 Независимый инструмент &bull; Не связан с Яндекс
         </div>
     </div>
 
-    <script type="module">
-        import { YaMusicSDK } from '@checksanity/yamusic-sdk';
+    <script type="importmap">
+        {
+            "imports": {
+                "@checksanity/yamusic-sdk": "https://cdn.jsdelivr.net/npm/@checksanity/yamusic-sdk@0.0.7/dist/index.mjs"
+            }
+        }
+    </script>
 
-        // Элементы
+    <script type="module">
+        // === ДИАГНОСТИКА ===
+        const debugBlock = document.getElementById('debugBlock');
+
+        function debugLog(msg) {
+            console.log('[DEBUG]', msg);
+            debugBlock.classList.add('visible');
+            debugBlock.textContent += '\n' + msg;
+        }
+
+        debugLog('🟢 Скрипт загружен!');
+
+        // === ИМПОРТЫ ===
+        let YaMusicSDK;
+        try {
+            const module = await import('@checksanity/yamusic-sdk');
+            YaMusicSDK = module.YaMusicSDK;
+            debugLog('✅ SDK загружен: ' + typeof YaMusicSDK);
+        } catch (err) {
+            debugLog('❌ Ошибка загрузки SDK: ' + err.message);
+            alert('Ошибка загрузки библиотеки! Открой консоль (F12) для деталей.');
+        }
+
+        // === ЭЛЕМЕНТЫ ===
         const authBtn = document.getElementById('authBtn');
         const authDot = document.getElementById('authDot');
         const authText = document.getElementById('authText');
@@ -454,6 +442,8 @@
 
         let sdk = null;
 
+        debugLog('✅ Элементы найдены');
+
         function setAuthStatus(status, text) {
             authDot.className = 'dot';
             if (status === 'online') {
@@ -464,6 +454,7 @@
                 authDot.classList.add('offline');
             }
             authText.innerHTML = `<span class="highlight">${text}</span>`;
+            debugLog('Статус: ' + status + ' - ' + text);
         }
 
         function showInfo(html) {
@@ -480,25 +471,14 @@
             `);
         }
 
-        function showTrackInfo(artist, title, quality) {
-            showInfo(`
-                <div class="track-info">
-                    <div class="cover">🎵</div>
-                    <div class="details">
-                        <div class="title">${escapeHtml(title)}</div>
-                        <div class="artist">${escapeHtml(artist)}</div>
-                    </div>
-                    <span class="badge">${escapeHtml(quality)}</span>
-                </div>
-            `);
-        }
-
         function showError(msg) {
-            showInfo(`<div class="error">❌ ${escapeHtml(msg)}</div>`);
+            debugLog('❌ Ошибка: ' + msg);
+            showInfo(`<div class="error">❌ ${msg}</div>`);
         }
 
         function showSuccess(msg) {
-            showInfo(`<div class="success">✅ ${escapeHtml(msg)}</div>`);
+            debugLog('✅ Успех: ' + msg);
+            showInfo(`<div class="success">✅ ${msg}</div>`);
         }
 
         function escapeHtml(text) {
@@ -509,13 +489,20 @@
 
         // === АВТОРИЗАЦИЯ ===
         async function authorize() {
+            debugLog('🔄 Начало авторизации');
             authBtn.disabled = true;
             setAuthStatus('waiting', 'Получение кода...');
 
             try {
+                if (!YaMusicSDK) {
+                    throw new Error('SDK не загружен');
+                }
+
                 const tempSdk = YaMusicSDK.create();
+                debugLog('⏳ Запрос Device Auth...');
                 const auth = await tempSdk.auth.deviceAuth();
 
+                debugLog('✅ Код получен: ' + auth.user_code);
                 const code = auth.user_code;
                 const url = auth.verification_url;
 
@@ -531,14 +518,17 @@
                     </span>
                 `);
 
+                debugLog('⏳ Ожидание подтверждения...');
                 const token = await auth.waitForToken();
 
+                debugLog('✅ Токен получен: ' + token.substring(0, 20) + '...');
                 sdk = YaMusicSDK.create({ token });
                 setAuthStatus('online', '✅ Авторизован!');
                 downloadBtn.disabled = false;
                 showSuccess('Авторизация успешна! Теперь можно скачивать.');
 
             } catch (err) {
+                debugLog('❌ Ошибка авторизации: ' + err.message);
                 console.error(err);
                 setAuthStatus('offline', '❌ Ошибка авторизации');
                 showError(`Ошибка: ${err.message || 'Неизвестная ошибка'}`);
@@ -550,24 +540,28 @@
         // === СКАЧИВАНИЕ ===
         async function downloadTrack() {
             const url = trackUrl.value.trim();
+            debugLog('🔄 Попытка скачивания: ' + url);
 
             if (!sdk) {
                 showError('Сначала авторизуйтесь! Нажмите "Войти".');
+                debugLog('❌ SDK не инициализирован');
                 return;
             }
 
             if (!url) {
                 showError('Введите ссылку на трек.');
+                debugLog('❌ URL пустой');
                 return;
             }
 
-            // Извлекаем ID
             let trackId = null;
             if (url.includes('/track/')) {
                 trackId = url.split('/track/')[1]?.split('/')[0]?.split('?')[0];
             } else if (/^\d+$/.test(url)) {
                 trackId = url;
             }
+
+            debugLog('🎵 ID трека: ' + trackId);
 
             if (!trackId) {
                 showError('Не удалось найти ID трека в ссылке.');
@@ -578,13 +572,22 @@
             showLoading();
 
             try {
+                debugLog('📡 Запрос информации о треке...');
                 const track = await sdk.tracks.get(trackId);
                 const artist = track.artists?.[0]?.name || 'Неизвестный исполнитель';
                 const title = track.title || 'Без названия';
                 const quality = qualitySelect.value;
 
-                showTrackInfo(artist, title, quality.toUpperCase());
+                debugLog(`📀 Найден: ${artist} - ${title}`);
+                showInfo(`
+                    <div style="color:rgba(255,255,255,0.8);">
+                        <strong style="color:#fff;">${artist}</strong> — ${title}
+                        <br>
+                        <span style="font-size:12px;color:rgba(255,255,255,0.4);">Качество: ${quality}</span>
+                    </div>
+                `);
 
+                debugLog('📡 Получение ссылки для скачивания...');
                 const downloadInfo = await sdk.tracks.downloadInfo(trackId);
 
                 const bitrateMap = { '192': 192, '320': 320, 'flac': null };
@@ -613,10 +616,10 @@
                 }
 
                 if (!selected || !selected.directLink) {
-                    showError('Не удалось получить ссылку для скачивания.');
-                    downloadBtn.disabled = false;
-                    return;
+                    throw new Error('Не удалось получить ссылку для скачивания.');
                 }
+
+                debugLog('✅ Ссылка получена, начинаем скачивание...');
 
                 const link = document.createElement('a');
                 link.href = selected.directLink;
@@ -628,6 +631,7 @@
                 showSuccess(`🎵 "${artist} — ${title}" скачивается!`);
 
             } catch (err) {
+                debugLog('❌ Ошибка скачивания: ' + err.message);
                 console.error(err);
                 showError(`Ошибка: ${err.message || 'Неизвестная ошибка'}`);
             }
@@ -656,7 +660,11 @@
             if (e.key === 'Enter') downloadTrack();
         });
 
-        console.log('🎵 Сsайт готов!');
+        debugLog('✅ Все обработчики установлены. Сайт готов!');
+
+        // === ПРОВЕРКА РАБОТЫ КНОПОК ===
+        authBtn.addEventListener('click', () => debugLog('🖱️ Нажата кнопка "Войти"'));
+        downloadBtn.addEventListener('click', () => debugLog('🖱️ Нажата кнопка "Скачать"'));
     </script>
 </body>
 </html>
