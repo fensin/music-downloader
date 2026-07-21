@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <title>Скачивание с Яндекс Музыки</title>
+    <!-- Подключаем SDK -->
+    <script type="importmap">
+        {
+            "imports": {
+                "@checksanity/yamusic-sdk": "https://cdn.jsdelivr.net/npm/@checksanity/yamusic-sdk@0.0.7/dist/index.mjs"
+            }
+        }
+    </script>
+</head>
+<body>
+    <h1>🎵 Скачать с Яндекс Музыки</h1>
+
+    <!-- Кнопка для авторизации -->
+    <button id="authBtn">🔑 Авторизоваться</button>
+    <div id="authStatus">Статус: Не авторизован</div>
+    <hr>
+
+    <!-- Поле для ввода ссылки -->
+    <input type="text" id="trackUrl" placeholder="Вставьте ссылку на трек или плейлист">
+    <button id="downloadBtn" disabled>⬇️ Скачать</button>
+
+    <!-- Блок для вывода информации -->
+    <div id="info"></div>
+
+    <script type="module">
+        import { YaMusicSDK } from '@checksanity/yamusic-sdk';
+        // Ссылка на документацию: https://github.com/CheckSanity/yamusic-sdk
+
+        let sdk = null;
+
+        // --- Функция для получения токена через Device Flow ---
+        async function authorizeUser() {
+            try {
+                // Создаем временный экземпляр SDK для авторизации
+                const tempSdk = YaMusicSDK.create();
+                // Получаем инструкции для входа
+                const auth = await tempSdk.auth.deviceAuth();
+                // auth.verification_url — ссылка для входа
+                // auth.user_code — код, который нужно ввести
+
+                // Показываем пользователю инструкцию
+                const authInfo = `🔑 Ваш код: ${auth.user_code}\n\nПерейдите по ссылке, чтобы подтвердить вход:\n${auth.verification_url}`;
+                document.getElementById('authStatus').textContent = authInfo;
+
+                // Ждем, пока пользователь подтвердит вход
+                const token = await auth.waitForToken();
+                // Если вы видите этот лог, то все получилось!
+                console.log('✅ Токен получен:', token);
+
+                // Инициализируем SDK с полученным токеном для работы
+                sdk = YaMusicSDK.create({ token });
+                document.getElementById('authStatus').textContent = '✅ Авторизован! Можно скачивать.';
+                document.getElementById('downloadBtn').disabled = false;
+
+            } catch (error) {
+                console.error('Ошибка авторизации:', error);
+                document.getElementById('authStatus').textContent = '❌ Ошибка авторизации.';
+            }
+        }
+
+        // --- Функция для скачивания ---
+        async function downloadTrack() {
+            const url = document.getElementById('trackUrl').value;
+            const infoDiv = document.getElementById('info');
+
+            if (!sdk) {
+                infoDiv.textContent = '❌ Сначала авторизуйтесь!';
+                return;
+            }
+
+            if (!url) {
+                infoDiv.textContent = '❌ Введите ссылку на трек.';
+                return;
+            }
+
+            try {
+                // Извлекаем ID трека из ссылки
+                const trackId = url.split('/track/')[1]?.split('/')[0]?.split('?')[0];
+
+                if (!trackId) {
+                    infoDiv.textContent = '❌ Не удалось найти ID трека в ссылке.';
+                    return;
+                }
+
+                // Получаем информацию о треке
+                const track = await sdk.tracks.get(trackId);
+                const artist = track.artists?.[0]?.name || 'Неизвестный исполнитель';
+                const title = track.title;
+
+                // Получаем информацию для скачивания
+                const downloadInfo = await sdk.tracks.downloadInfo(trackId);
+                const directLink = downloadInfo[0]?.directLink; // Берем первую ссылку
+
+                if (!directLink) {
+                    infoDiv.textContent = '❌ Не удалось получить ссылку для скачивания. Возможно, трек защищен.';
+                    return;
+                }
+
+                // Скачиваем файл через создание ссылки на него
+                const link = document.createElement('a');
+                link.href = directLink;
+                link.download = `${artist} - ${title}.mp3`;
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+
+                infoDiv.textContent = `✅ Скачивание началось: ${artist} - ${title}`;
+
+            } catch (error) {
+                console.error('Ошибка скачивания:', error);
+                infoDiv.textContent = `❌ Ошибка скачивания: ${error.message || 'Неизвестная ошибка'}`;
+            }
+        }
+
+        // --- Вешаем обработчики на кнопки ---
+        document.getElementById('authBtn').addEventListener('click', authorizeUser);
+        document.getElementById('downloadBtn').addEventListener('click', downloadTrack);
+
+        console.log('Сайт готов. Нажмите "Авторизоваться", чтобы начать.');
+    </script>
+</body>
+</html>
